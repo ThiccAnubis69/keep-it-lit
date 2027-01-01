@@ -1725,8 +1725,8 @@ function town(){ readyMeta(); const T=tier(),nx=TIER[T+1];
 const OLD={"t":1548.3,"day":19,"clock":0,"coins":1059,"pile":5036,"fuel":0,"saved":657,"lost":3,"lv":{"furnace":4,"pack":2,"axe":4,"stove":4,"boots":2,"coat":1,"jack":2,"runner":2,"hunter":2,"mine":1,"lake":1,"ruins":1,"miner":1,"fisher":1,"twNW":2,"twNE":1,"twSW":2,"twSE":3,"wall":3,"store":2,"cabins":1,"smith":2,"builder":1,"clinic":1,"hall":1},"paid":{"pack":26,"twNE":22},"raw":420,"cooked":0,"counter":0,"tut":7,"mod":{"cook":0.75,"pay":2,"wait":1.755,"cap":10,"walk":0.88,"work":1.08,"rad":0.88,"drain":0.75,"come":1.35,"chill":0.65},"rules":["Cook it slow: Each meal pays 4 more. The stove is 25% slower.","Take them in: Costs half your coins. People wait 35% longer.","Load up: Carry 10 more. You walk 12% slower.","Give wood to the huts: Workers are 20% faster. Half your fuel is gone now.","Bank the coals: The fire burns 25% slower. Warm ground is 12% smaller.","Let them rest: People wait 30% longer. Workers are 10% slower.","Open the gates: 35% more people come. Each meal pays 2 less.","Buy more furs: Costs a third of your coins. You freeze 35% slower."],"laws":["cook","family","packs","huts","stoke","night","gates","furs"],"skills":[],"post":{"mine":0,"lake":0,"ruins":11.13},"seen":{"mine":1,"lake":1},"home":[],"great":25,"won":false,"raidDay":18};
 function title(){ const sv=load(), old=(location.protocol==='file:'||location.search==='?restore')&&(!sv||sv.day<5), known=meta.best>0||meta.embers>0||!!sv; fresh(sv);
   menu(`<h1>Keep It Lit</h1><p>Chop wood, feed the fire, cook meat and serve the freezing survivors. Hold off the creatures, and get ready for the Great Storm on day ${GREAT_DAY}.</p><p><b>Move:</b> WASD, arrow keys, or drag anywhere. You work and fight automatically when you stand close.<br><b>Space:</b> flare, which burns and knocks back creatures. <b>E:</b> your hero's skill. <b>P</b> pauses, <b>M</b> mutes.</p>`+
-  (sv?`<button id="go">Continue day ${sv.day}, ${REG().n}${sv.el?' (endless)':''}</button>`:known?'':`<button id="new">Start</button>`)+(known?`<button id="ca" class="${sv?'alt':''}">Campaign</button><button id="to" class="alt">Home town</button>${gearB()}<button id="ac" class="alt">Achievements (${achGot()} of ${ACHN})</button>`:'')+(old?`<button id="old" class="alt">Restore day 19 camp</button>`:'')+`<button id="mp" class="alt">${NET.role==='host'?'Invite friends (hosting)':'Play with friends'}</button>`);
-  $('mp').onclick=()=>lobby(title); if($('ge'))$('ge').onclick=()=>armoury(title); if($('ac'))$('ac').onclick=achievements; if($('ca'))$('ca').onclick=campaign; if($('to'))$('to').onclick=town; if(sv)$('go').onclick=()=>start(sv); if($('new'))$('new').onclick=()=>{clearDawns();start()};
+  (sv?`<button id="go">Continue day ${sv.day}, ${REG().n}${sv.el?' (endless)':''}</button>`:known?'':`<button id="new">Start</button>`)+(known?`<button id="ca" class="${sv?'alt':''}">Campaign</button><button id="to" class="alt">Home town</button>${gearB()}<button id="ac" class="alt">Achievements (${achGot()} of ${ACHN})</button>`:'')+(old?`<button id="old" class="alt">Restore day 19 camp</button>`:'')+`<button id="mp" class="alt">${NET.role==='host'?'Invite friends (hosting)':'Play with friends'}</button>`+(moving()&&known&&!NET.role?'<button id="mh" class="alt">Move to our new address</button>':''));
+  $('mp').onclick=()=>lobby(title); if($('mh'))$('mh').onclick=moveScreen; if($('ge'))$('ge').onclick=()=>armoury(title); if($('ac'))$('ac').onclick=achievements; if($('ca'))$('ca').onclick=campaign; if($('to'))$('to').onclick=town; if(sv)$('go').onclick=()=>start(sv); if($('new'))$('new').onclick=()=>{clearDawns();start()};
   if(old){let ok=!sv;$('old').onclick=()=>{if(!ok){ok=true;$('old').textContent=`Replace day ${sv.day} camp with day 19?`;return}clearDawns();start(JSON.parse(JSON.stringify(OLD)));save()}} }
 function lose(){ S.dead=true;wipe();const got=bank(S);snd(180,1.4,'sawtooth',.07,40);lostScreen(got) }
 function lostScreen(got){ const cp=dawns()[0];
@@ -1889,6 +1889,33 @@ const invited=()=>{const m=/^#join=([a-z0-9]{10})$/.exec(location.hash);return m
 addEventListener('hashchange',()=>{const c=invited();if(c&&NET.role!=='host'){if(running)save();leaveGuest();joinScreen(c)}});
 addEventListener('pagehide',()=>{if(NET.role==='guest')send(NET.host,{bye:1});else if(NET.role==='host')for(const c of NET.guests.values())send(c,{bye:1})});
 
+/* ---------- moving to a new address ----------
+   Browsers keep saves per address. Set NEW_HOME to the new address, such as 'https://example.pages.dev/', and the old one offers a link that carries the save across. */
+const NEW_HOME='';
+const moving=()=>!!NEW_HOME&&/^https?:$/.test(location.protocol)&&location.origin!==new URL(NEW_HOME).origin;
+const SAVES={camp:()=>KEY,hearth:META,dawns:()=>CP,name:()=>'keep-it-lit-name'}, MOVE_MAX=2e6;
+const b64=u=>{let t='';for(let i=0;i<u.length;i+=8192)t+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const unb64=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+async function pipe(u,tr){ const rd=new Blob([u]).stream().pipeThrough(tr).getReader(),parts=[];let n=0; for(;;){const {done,value}=await rd.read();if(done)break;if((n+=value.length)>MOVE_MAX){rd.cancel().catch(()=>{});throw Error('too big')}parts.push(value)} return new Uint8Array(await new Blob(parts).arrayBuffer()) }
+async function packSaves(){ const o={}; for(const k in SAVES){const v=localStorage.getItem(SAVES[k]());if(v!=null)o[k]=v} const u=new TextEncoder().encode(JSON.stringify(o));
+  try{return 'z'+b64(await pipe(u,new CompressionStream('deflate')))}catch(e){return 'r'+b64(u)} }
+/* a link can come from anyone, so no markup gets through and the camp must look like a camp */
+const tidy=v=>typeof v==='string'?v.replace(/[<>"`]/g,''):Array.isArray(v)?v.map(tidy):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).filter(([k])=>k!=='__proto__').map(([k,x])=>[tidy(k),tidy(x)])):v;
+const isObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v), campOk=c=>isObj(c)&&Number.isFinite(c.day)&&isObj(c.lv)&&(c.region==null||Object.hasOwn(REGIONS,c.region));
+async function unpackSaves(t){ let u=unb64(t.slice(1)); if(t[0]==='z')u=await pipe(u,new DecompressionStream('deflate')); const o=JSON.parse(new TextDecoder().decode(u)),out={}, get=k=>typeof o[k]==='string'?tidy(JSON.parse(o[k])):null;
+  const c=get('camp'),h=get('hearth'),d=get('dawns'); if(campOk(c))out.camp=c; if(isObj(h)&&Number.isFinite(h.embers))out.hearth=h; if(Array.isArray(d)&&d.every(campOk))out.dawns=d; if(typeof o.name==='string')out.name=clean(o.name);
+  if(!out.camp&&!out.hearth)throw Error('no save'); return out }
+const sumUp=(c,h)=>[c&&`a camp on day ${+c.day}`,h&&`${+h.embers||0} embers`].filter(Boolean).join(' and ');
+async function moveScreen(){ const url=NEW_HOME+'#save='+await packSaves();
+  menu(`<h1>We are moving</h1><p>Keep It Lit has a new address. This link opens it and brings your camp, home town and heroes with you.</p><button id="mg">Move my progress</button><p>To continue on another device, open this link there.</p><div class="lk"><input id="lk" readonly aria-label="Link with your progress" value="${esc(url)}"><button id="cp">Copy link</button></div><button id="bk" class="alt">Back</button>`);
+  $('mg').onclick=()=>{location.href=url}; $('bk').onclick=title; $('cp').onclick=async()=>{ try{await navigator.clipboard.writeText(url)}catch(e){$('lk').select();document.execCommand('copy')} $('cp').textContent='Copied' } }
+const arriving=()=>{const m=/^#save=([zr][\w-]+)$/.exec(location.hash);return m&&m[1]};
+async function arriveScreen(t){ const home=()=>{history.replaceState(null,'',location.pathname);title()}; let o; try{o=await unpackSaves(t)}catch(e){ menu(`<h1>This link did not work</h1><p>The progress in it is missing or cut short. Go back to the old address and copy the whole link again.</p><button id="bk">Main menu</button>`);$('bk').onclick=home;return }
+  const c=load(), mine=c||meta.embers>0||meta.best>0;
+  menu(`<h1>Bring your progress here?</h1><p>This link holds <b>${sumUp(o.camp,o.hearth)}</b>.</p>${mine?`<p>It will replace what this browser has now: <b>${sumUp(c,meta)}</b>. This cannot be undone.</p>`:''}<button id="mg">${mine?'Replace with this progress':'Bring it here'}</button><button id="bk" class="alt">${mine?'Keep what I have':'Not now'}</button>`);
+  $('bk').onclick=home; $('mg').onclick=()=>{ try{ for(const k in SAVES){ if(k==='name'){if(o.name)localStorage.setItem(SAVES.name(),o.name)} else if(o[k])localStorage.setItem(SAVES[k](),JSON.stringify(o[k])); else localStorage.removeItem(SAVES[k]()) } }catch(e){ menu(`<h1>Could not save</h1><p>This browser is blocking storage, so your progress could not be kept here. Try a normal window instead of a private one.</p><button id="bk">Main menu</button>`);$('bk').onclick=home;return } history.replaceState(null,'',location.pathname);location.reload() } }
+addEventListener('hashchange',()=>{const t=arriving();if(t&&!NET.role){if(running)save();arriveScreen(t)}});
+
 /* ---------- music and weather sound, all generated ---------- */
 let wind=null,mt=0,ms=0;
 function music(dt){ if(!AC||AC.state!=='running')return;
@@ -1906,7 +1933,7 @@ function tick(n){ const dt=clamp((n-last)/1000,0,.1);last=n;
   if(NET.role==='host')hostSend(dt); return dt }
 function frame(n){ const dt=tick(n); draw(dt);music(dt);foley(dt);requestAnimationFrame(frame) }
 try{Object.assign(meta,JSON.parse(localStorage.getItem(META()))||{})}catch(e){}
-readyMeta();achCheck();title();if(invited())joinScreen(invited());requestAnimationFrame(frame);
+readyMeta();achCheck();title();if(invited())joinScreen(invited());else if(arriving())arriveScreen(arriving());requestAnimationFrame(frame);
 window.__dbg={cue,CUE,foley,FO,ACH,ACHN,FIRES,achCheck,achievements,tally,feats,fair,toast,BURDENS,elNext,elRecord,elRec,dawnPick,ELM,RXT,SDAY,AI,FKEYS,RKEYS,SPOT,VENTS,SEALS,spawnFoe,finWin,milled,ltDays,BN,FOE,hit2:hitDmg,armoury,title2:title,skill,HEROES,GEAR,give,award,equip,loadout,twists,PROP,TRADES,hid,hLv,campaign,town,mapArt,townCost,saveMeta,REGIONS,CH,TOWN,camp,veinOpen,lampOn,sledgeMax,SLEDGE,unlocks,readyMeta,campWin,bankMats,REG,TUNE,wallUp,wallHit,mendWall,towerHit,standing,NET,pack,host,join,lobby,everyone,pause,tick,title,lostScreen,HEARTH,FX,dogLv,flare,PERKS,gain,foeHp,runEmbers,get meta(){return meta},hitDmg,WALL_R,wallMax,side,TW,towerAt,towerMax,spawnWave,choose,AREA,padOpen,warmAt,showModal,get S(){return S},step,draw,start,input,UP,COOKER,COUNTER,COINS,cap,fuelMax,radius,level,nearest,dist,halt(){running=false;$('over').hidden=true},resume(){running=true;last=performance.now()}};
 </script>
 </body>
