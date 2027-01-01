@@ -1759,6 +1759,9 @@ const code=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>'abcdefghjkm
 const clean=s=>String(s??'').replace(/[<>&"'`]/g,'').trim().slice(0,14), num=(v,a,b)=>Number.isFinite(+v)?clamp(+v,a,b):0;
 const esc=s=>String(s).replace(/[<>&"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let myName=''; try{myName=clean(localStorage.getItem('keep-it-lit-name'))}catch(e){}
+/* kept for this tab only, so a reload can reopen the same camp link and a returning friend gets their own place back */
+const tabKey=(k,v)=>{ try{ if(v===null)sessionStorage.removeItem(k);else if(v)sessionStorage.setItem(k,v);return sessionStorage.getItem(k)||'' }catch(e){return ''} };
+const ROOM='keep-it-lit-room', myTab=tabKey('keep-it-lit-tab')||code(16); tabKey('keep-it-lit-tab',myTab);
 const setName=v=>{ myName=clean(v)||'Friend'; try{localStorage.setItem('keep-it-lit-name',myName)}catch(e){} if(NET.role==='host')S.p.name=myName };
 const linkBase=()=>/^https?:$/.test(location.protocol)?location.origin+location.pathname:SITE;
 
@@ -1774,7 +1777,7 @@ function peer(sig,dst,cid){ const pc=new RTCPeerConnection(ICE),wait=[]; let rea
 const send=(c,o)=>{ if(c&&c.ch&&c.ch.readyState==='open')c.ch.send(typeof o==='string'?o:JSON.stringify(o)) };
 
 /* ---------- host ---------- */
-function host(){ if(NET.role)return; NET.role='host';NET.status='Opening your camp…';NET.code=code(10);S.p.name=myName;S.p.col=0; NET.worker=NET.worker||beat();
+function host(){ if(NET.role)return; NET.role='host';NET.status='Opening your camp…';NET.code=tabKey(ROOM)||code(10);tabKey(ROOM,NET.code);S.p.name=myName;S.p.col=0; NET.worker=NET.worker||beat();
   NET.sig=signal('keepitlit-'+NET.code,m=>{
     if(m.type==='OPEN'){NET.status='';NET.link=linkBase()+'#join='+NET.code;lobbyRefresh()}
     else if(m.type==='RETRY'){NET.status='The matchmaking service is not answering. Still trying…';lobbyRefresh()}
@@ -1789,7 +1792,8 @@ async function hostOffer(src,p){ if(!p||!p.sdp||!p.sdp.sdp)return; const cid=Str
   link.pc.ondatachannel=e=>{ c.ch=e.channel; c.ch.onclose=end; c.ch.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return} fromGuest(c,m,end)} };
   await link.desc({type:'offer',sdp:p.sdp.sdp}); const a=await link.pc.createAnswer(); await link.pc.setLocalDescription(a); NET.sig.send('ANSWER',src,{sdp:{type:'answer',sdp:a.sdp},type:'data',connectionId:cid,browser:'chrome'}) }
 function fromGuest(c,m,end){ if(!m||typeof m!=='object')return;
-  if(!c.id){ if(m.hi==null)return; if(S.mates.length>=MAXP-1){send(c,{full:1});setTimeout(end,500);return}
+  if(!c.id){ if(m.hi==null)return; c.tab=typeof m.tab==='string'?m.tab.slice(0,16):''; if(c.tab)for(const o of [...NET.guests.values()])if(o.tab===c.tab)o.end();
+    if(S.mates.length>=MAXP-1){send(c,{full:1});setTimeout(end,500);return}
     const used=S.mates.map(q=>q.id); c.id=[1,2,3].find(i=>!used.includes(i)); const mate=newMate({id:c.id,name:clean(m.hi)||'Friend',col:c.id,lo:m.lo}); S.mates.push(mate); NET.guests.set(c.id,c); c.end=end;
     send(c,{you:c.id}); as(S.p,()=>{NET.who=-1;pop(mate.name+' joined!',{x:0,y:-60},'#2f7d4f');snd(523,.3,'triangle',.06,784)}); lobbyRefresh(); return }
   const p=S.mates.find(q=>q.id===c.id); if(!p)return;
@@ -1799,7 +1803,7 @@ function fromGuest(c,m,end){ if(!m||typeof m!=='object')return;
   if(m.bye)end() }
 function dropGuest(c){ if(!c.id)return; const p=S.mates.find(q=>q.id===c.id); NET.guests.delete(c.id); if(!p)return; S.mates=S.mates.filter(q=>q!==p);
   for(const i of S.ice)if(i.st===1&&i.by===p)Object.assign(i,{st:0,hp:12,x:i.ox,y:i.oy,by:null}); pop(p.name+' left',{x:0,y:-60},'#5a4636'); lobbyRefresh() }
-function stopHost(){ if(NET.role!=='host')return; for(const c of [...NET.guests.values()]){send(c,{bye:1});const e=c.end;setTimeout(e,300)} NET.sig.close();NET.role=null;NET.code=NET.link='';S.mates=[];NET.guests.clear();NET.ev=[] }
+function stopHost(){ if(NET.role!=='host')return; for(const c of [...NET.guests.values()]){send(c,{bye:1});const e=c.end;setTimeout(e,300)} NET.sig.close();tabKey(ROOM,null);NET.role=null;NET.code=NET.link='';S.mates=[];NET.guests.clear();NET.ev=[] }
 /* a worker timer keeps the camp alive for friends while the host looks at another tab */
 function beat(){ try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)'])));w.onmessage=()=>{if(NET.role==='host'&&S.mates.length&&performance.now()-last>90)tick(performance.now())};return w}catch(e){return null} }
 
@@ -1826,14 +1830,14 @@ function hostSend(dt){ if((sendT-=dt)>0||!S.mates.length)return; sendT=.066; con
 /* ---------- friend ---------- */
 function join(room){ leaveGuest(); NET.role='guest';NET.id=0;NET.view='';NET.got=false;NET.earned=0;NET.paid=0;NET.matPaid=0;NET.folkPaid=0; fresh(null);equip(S.p,loadout());S.trees=[];S.beasts=[];S.help=[];S.folk=[];
   const my='kilguest-'+code(12); let over=false; const fail=t=>{ if(over)return;over=true;clearTimeout(timer);leaveGuest();joinScreen(room,t) }; NET.fail=fail;
-  const timer=setTimeout(()=>fail('Could not connect. The host may have closed the camp, or a network is blocking the connection.'),25000);
+  const timer=NET.timer=setTimeout(()=>fail('Could not connect. The host may have closed the camp, or a network is blocking the connection.'),25000);
   const sig=NET.sig=signal(my,m=>{ if(m.type==='OPEN'&&!NET.host){start1()} else if(m.type==='ANSWER'&&m.payload&&NET.host)NET.host.link.desc({type:'answer',sdp:m.payload.sdp.sdp}).catch(()=>{}); else if(m.type==='CANDIDATE'&&m.payload&&NET.host)NET.host.link.ice(m.payload.candidate); else if(m.type==='EXPIRE'&&!NET.got)fail('That camp is not open right now. Ask the host to open it and send you a fresh link.'); else if(m.type==='DOWN'&&!NET.got)fail('Could not reach the matchmaking service. Check your connection and try again.') });
   const start1=async()=>{ const cid='dc_'+code(11), link=peer(sig,'keepitlit-'+room,cid),c=NET.host={link}; c.ch=link.pc.createDataChannel('camp');
-    c.ch.onopen=()=>send(c,{hi:myName,lo:loadout()}); c.ch.onclose=()=>fail('You lost the connection to the camp.');
+    c.ch.onopen=()=>send(c,{hi:myName,lo:loadout(),tab:myTab}); c.ch.onclose=()=>fail('You lost the connection to the camp.');
     link.pc.onconnectionstatechange=()=>{if(link.pc.connectionState==='failed')fail(NET.got?'You lost the connection to the camp.':'Your two networks would not connect directly. Try another network, such as a phone hotspot.')};
     c.ch.onmessage=e=>{ let m;try{m=JSON.parse(e.data)}catch(x){return} if(m.full)return fail('That camp is full. It holds four players.'); if(m.bye)return fail('The host closed the camp.'); if(m.out)return fail('The host removed you from the camp.'); if(m.you){NET.id=m.you;return} clearTimeout(timer); if(!NET.got){NET.got=true;sig.close()} unpack(m) };
     const o=await link.pc.createOffer(); await link.pc.setLocalDescription(o); sig.send('OFFER','keepitlit-'+room,{sdp:{type:'offer',sdp:o.sdp},type:'data',connectionId:cid,label:cid,reliable:true,serialization:'json',browser:'chrome'}) } }
-function leaveGuest(){ if(NET.role!=='guest')return; const c=NET.host; NET.role=null;NET.host=null;NET.view=''; try{NET.sig.close()}catch(e){} if(c){send(c,{bye:1});if(c.ch)c.ch.onclose=null;c.link.pc.onconnectionstatechange=null;setTimeout(()=>c.link.pc.close(),200)} running=false }
+function leaveGuest(){ if(NET.role!=='guest')return; const c=NET.host; clearTimeout(NET.timer); NET.role=null;NET.host=null;NET.view=''; try{NET.sig.close()}catch(e){} if(c){send(c,{bye:1});if(c.ch)c.ch.onclose=c.ch.onmessage=null;c.link.pc.onconnectionstatechange=null;setTimeout(()=>c.link.pc.close(),200)} running=false }
 /* match moving things by id so they glide between updates */
 function merge(list,rows,make){ const old=new Map(list.map(o=>[o.id,o])); return rows.map(a=>{ const n=make(a),o=old.get(a[0]); if(o&&Math.hypot(o.x-a[1],o.y-a[2])<170){Object.assign(o,n);o.nx=a[1];o.ny=a[2];return o} return Object.assign(n,{id:a[0],x:a[1],y:a[2],nx:a[1],ny:a[2]}) }) }
 const mv=a=>({face:a[3],mv:a[4]});
@@ -1887,7 +1891,7 @@ function joinScreen(room,note){ menu(`<h1>Join a friend's camp</h1><p>${note?esc
   $('own').onclick=()=>{history.replaceState(null,'',location.pathname);title()} }
 const invited=()=>{const m=/^#join=([a-z0-9]{10})$/.exec(location.hash);return m&&m[1]};
 addEventListener('hashchange',()=>{const c=invited();if(c&&NET.role!=='host'){if(running)save();leaveGuest();joinScreen(c)}});
-addEventListener('pagehide',()=>{if(NET.role==='guest')send(NET.host,{bye:1});else if(NET.role==='host')for(const c of NET.guests.values())send(c,{bye:1})});
+addEventListener('pagehide',()=>{if(running)save(); if(NET.role==='guest')send(NET.host,{bye:1});else if(NET.role==='host')for(const c of NET.guests.values())send(c,{bye:1})});
 
 /* ---------- music and weather sound, all generated ---------- */
 let wind=null,mt=0,ms=0;
