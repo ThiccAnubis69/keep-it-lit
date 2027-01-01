@@ -1891,7 +1891,7 @@ addEventListener('pagehide',()=>{if(NET.role==='guest')send(NET.host,{bye:1});el
 
 /* ---------- moving to a new address ----------
    Browsers keep saves per address. Set NEW_HOME to the new address, such as 'https://example.pages.dev/', and the old one offers a link that carries the save across. */
-const NEW_HOME='';
+const NEW_HOME='https://keep-it-lit.thiccanubis69.workers.dev/';
 const moving=()=>!!NEW_HOME&&/^https?:$/.test(location.protocol)&&location.origin!==new URL(NEW_HOME).origin;
 const SAVES={camp:()=>KEY,hearth:META,dawns:()=>CP,name:()=>'keep-it-lit-name'}, MOVE_MAX=2e6;
 const b64=u=>{let t='';for(let i=0;i<u.length;i+=8192)t+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
