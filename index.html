@@ -118,9 +118,12 @@ Object.assign(UP,{
   fisher:{n:'Hire fisher', x:760,y:-990, c:[900,3500], at:3, need:'lake'},
 });
 /* ---------- raids and towers ---------- */
-const TW=['twNW','twNE','twSW','twSE'];
+const TW=['twNW','twNE','twSW','twSE','twN','twE','twS','twW'];
 /* towers stand in the line of the wall, mirrored left to right. tx,ty is the tower, x,y the sign just inside it */
 [[-311,-391,-311,-309],[311,-391,311,-309],[-391,311,-312,300],[391,311,312,300]].forEach(([tx,ty,x,y],i)=>UP[TW[i]]={n:'Watch tower',x,y,tx,ty,c:[80,260,900,2600],at:2,tower:1});
+/* four more beside the gates, each in the middle of a stretch of wall so that it replaces whole pieces of it */
+[[-180,-466,-232,-385],[466,-180,440,-112],[180,466,250,392],[-466,-180,-440,-112]].forEach(([tx,ty,x,y],i)=>UP[TW[4+i]]={n:'Gate tower',x,y,tx,ty,c:[250,700,1800,4500],at:3,tower:1});
+UP.guard={n:'Hire guard',x:-325,y:210,c:[150,450,1100,2400,4800,9000],at:2};
 /* ---------- walls and camp buildings ---------- */
 Object.assign(UP,{
   wall:{n:'Camp walls', x:0,y:-265, c:[150,500,1600,4500], at:2},
@@ -165,7 +168,7 @@ Object.assign(BOSS,{yeti:2,croc:2,clock:2,harpy:2,herald:2,mammoth:1,hydra:1,war
 const BN={king:'The Frost King',levi:'The Leviathan',stag:'The Ashen Stag',knight:'The Rime Knight',turtle:'Old Barnacle',witch:'The Bramble Witch',yeti:'Old Greymane',croc:'Mudjaw',clock:'The Clockmaker',harpy:'The Gale Queen',herald:'The Pale Herald',mammoth:'The Mammoth',hydra:'The Fog Hydra',warden:'The Iron Warden',roc:'The Storm Roc',queen:'The Winter Queen',winter:'The First Winter'};
 const towerAt=k=>({x:UP[k].tx,y:UP[k].ty}), towerMax=k=>Math.round((40+S.lv[k]*20)*tough()), towerRange=k=>330+(UP[k].ty>0?75:0)+S.lv[k]*22+(S.tk[k]==='bolt'?110:0);
 const wallUp=i=>S.lv.wall>0&&!S.wb[i], standing=k=>S.lv[k]>0&&S.tw[k]&&S.tw[k].hp>0&&!S.tw[k].down;
-const TWN={twNW:'north-west',twNE:'north-east',twSW:'south-west',twSE:'south-east'}, BIG={brute:1,giant:1,king:1,husk:1,levi:1,stag:1,knight:1,turtle:1,witch:1,yeti:1,croc:1,clock:1,harpy:1,herald:1,mammoth:1,hydra:1,warden:1,roc:1,queen:1,winter:1,statue:1}, SPIKES=[0,0,.03,.045,.06];
+const TWN={twNW:'north-west',twNE:'north-east',twSW:'south-west',twSE:'south-east',twN:'north gate',twE:'east gate',twS:'south gate',twW:'west gate'}, BIG={brute:1,giant:1,king:1,husk:1,levi:1,stag:1,knight:1,turtle:1,witch:1,yeti:1,croc:1,clock:1,harpy:1,herald:1,mammoth:1,hydra:1,warden:1,roc:1,queen:1,winter:1,statue:1}, SPIKES=[0,0,.03,.045,.06];
 const TUNE={tower:.8,spike:.6,foe:.09};
 const KINDS=[['bolt','Ballista','Reaches much further and hits big creatures twice as hard.'],['fire','Fire pots','Every shot also burns the creatures around its target.'],['frost','Frost lantern','Shots chill creatures to half speed.']];
 /* a broken wall or tower stays down until it is properly rebuilt, so it breaks (and says so) only once */
@@ -261,7 +264,7 @@ const CH={
  w1:{r:'crown',n:'Small hearth',d:'The fire holds only half as much fuel, but it burns slower.',fmax:.5,mod:{drain:.8},get:'Last spark',gd:'an epic perk that relights your fire once'},
  w2:{r:'crown',n:'The whole court',d:'Lieutenants come on days 7, 11, 15 and 20, and each one carries gear.',ltd:[7,11,15,20],get:'Slayer',gd:'a perk that hurts big creatures more'},
  w3:{r:'crown',n:'Set in stone',d:'You start with five random epic perks and never get another level-up choice. You and your towers are stronger.',noperks:1,num:.7,mod:{act:1.3,dmg:1.5,tower:1.5},get:'Legend',gd:'a perk that improves a little of everything'},
- f3:{r:'forest',n:'All alone',d:'You cannot hire workers. You carry more, work faster and hit harder, and raids are smaller.',num:.55,mod:{cap:14,walk:1.15,act:1.4,dmg:1.5,tower:1.5,wait:1.3},ban:['jack','runner','hunter','miner','fisher'],get:'Scorched earth',gd:'an epic perk that makes your flare leave burning ground'},
+ f3:{r:'forest',n:'All alone',d:'You cannot hire workers or guards. You carry more, work faster and hit harder, and raids are smaller.',num:.55,mod:{cap:14,walk:1.15,act:1.4,dmg:1.5,tower:1.5,wait:1.3},ban:['jack','runner','hunter','miner','fisher','guard'],get:'Scorched earth',gd:'an epic perk that makes your flare leave burning ground'},
 };
 const at=(k,x,y)=>{ const a=AREA[k],b=BASE[k].r; return {x:a.flip?a.r[0]+b[2]-x:x-b[0]+a.r[0],y:y-b[1]+a.r[1]} };
 let regionOn='';
@@ -446,7 +449,7 @@ function tally(s){ if(!s||!s.run)return; const k=NET.role==='guest'?'tg':'to',q=
   if(fair()){ const L=s.lv||{},m={lvl:s.lvl,coins:s.coins,stk:(s.stats||{}).stk,rein:L.rein,...(s.el?{bd:(s.bd||[]).length,ebs:s.ebs}:{})}; for(const i in m)meta.top[i]=Math.max(meta.top[i]||0,+m[i]||0) }
   if(NET.role)meta.top.crew=Math.max(meta.top.crew||0,1+(s.mates||[]).length) }
 /* special ways to win a region */
-function feats(s){ if(!fair()||s.fin||!RKEYS.includes(s.region))return; const L=s.lv||{},t=s.stats||{}; if(t.nw&&!t.fell&&L.wall)meta.top.whole=1; if(!['jack','hunter','runner','miner','fisher'].some(k=>L[k])&&s.ch!=='f3')meta.top.alone=1; if((s.home||[]).filter(Boolean).length>=6)meta.top.six=1; if(NET.role&&(s.mates||[]).length)meta.top.both=1 }
+function feats(s){ if(!fair()||s.fin||!RKEYS.includes(s.region))return; const L=s.lv||{},t=s.stats||{}; if(t.nw&&!t.fell&&L.wall)meta.top.whole=1; if(!['jack','hunter','runner','miner','fisher','guard'].some(k=>L[k])&&s.ch!=='f3')meta.top.alone=1; if((s.home||[]).filter(Boolean).length>=6)meta.top.six=1; if(NET.role&&(s.mates||[]).length)meta.top.both=1 }
 const wins=r=>camp(r).wins, L0=k=>meta.life[k]||0, T0=k=>meta.top[k]||0, enBest=()=>Math.max(0,...RKEYS.map(r=>(meta.en[r]||{}).b||0)), worn=q=>Object.keys(SLOTS).filter(k=>{const o=meta.gear.find(o=>o.id===meta.worn[k]);return o&&o.r>=q}).length;
 /* id, icon, name, what to do, embers, needed, progress */
 const ACH=[
@@ -607,7 +610,7 @@ function newBeast(bear,wolf){
 }
 function addFolk(x,y){ S.folk.push({x,y,tx:x,ty:y,w:0,hue:Math.random()*360|0,face:1}); if(S.folk.length>14) S.folk.shift(); }
 function syncHelp(){
-  for(const k of ['jack','hunter','runner','miner','fisher']){
+  for(const k of ['jack','hunter','runner','miner','fisher','guard']){
     let n=S.help.filter(h=>h.k===k).length;
     while(n++<S.lv[k]) S.help.push({k,x:UP[k].x,y:UP[k].y,bag:[],act:0,face:1,mv:0});
   }
@@ -833,6 +836,16 @@ function twists(dt){
     for(const k in S.ck){const t=S.ck[k]; if(t.t>0){t.t-=dt;if(t.t<=0)delete S.ck[k]} else if(!st.has(k)&&(t.v-=dt/9)<=0)delete S.ck[k]} }
   if(S.region==='forest'&&S.lv.lake)for(const h of S.holes){ if(h.sp>0)h.sp-=dt; if(h.hp>0&&everyone().some(p=>p.mv&&dist(p,h)<95)){ if(!(h.sp>0)&&dist(S.p,h)<95)snd(700,.12,'sine',.03,300); h.sp=1.8 } }
 }
+/* guards share out the raiders near the walls and fight them from inside. With nobody to fight they wait at the gates, on the side a raid is coming from */
+const guardDmg=()=>(4+2.5*S.lv.guard)*(1+.08*S.day);
+function sentry(h,dt){
+  const pals=S.help.filter(q=>q.k==='guard'),i=pals.indexOf(h),sp=150*M('work')*(1+.15*S.lv.hall),hold=f=>{const d=Math.hypot(f.x,f.y)||1,m=Math.min(d,wallUp(side(f))?WALL_R-24:1e9),o=(i-(pals.length-1)/2)*18;return {x:(f.x*m-f.y*o)/d,y:(f.y*m+f.x*o)/d}};
+  if((h.look=(h.look||0)-dt)<=0||h.tg&&(h.tg.hp<=0||h.tg.gone)){ h.look=.5; let b=null,bd=1e9;
+    for(const f of S.foes){ if(f.hp<=0||f.hunt||f.under>0||hid(f))continue; const D=Math.hypot(f.x,f.y); if(D>WALL_R+FOE[f.k].r+60)continue; const d=dist(h,f)+D*.5+(pals.some(q=>q!==h&&q.tg===f)?180:0); if(d<bd){bd=d;b=f} } h.tg=b }
+  if(h.tg){ const f=h.tg,to=hold(f); if(dist(h,f)>FOE[f.k].r+30&&dist(h,to)>6)go(h,to.x,to.y,sp,dt); else h.mv=0;
+    if(h.act<=0&&dist(h,f)<FOE[f.k].r+52){h.act=.9;h.swing=.2;h.face=f.x<h.x?-1:1;wound(f,guardDmg())} return }
+  const n=S.raidFrom.length?S.raidFrom[i%S.raidFrom.length]:i%4,a=WALL_AT[n],o=((i>>2)*2-1)*(S.raidFrom.length?40+i*9:70); go(h,a[0]*.87+(a[0]?0:o),a[1]*.87+(a[1]?0:o),sp,dt)
+}
 function helper(h,dt){
   h.act-=dt; h.swing=Math.max(0,(h.swing||0)-dt); const wk=M('work')*(1+.15*S.lv.hall)*(1+.05*B('lodge'))*morn(), sp=125*wk*(h.k==='miner'||h.k==='fisher'?1.35:1), c=6+S.lv[h.k]*2+4*PK('mentor'), pace=1/wk;
   if(h.k==='runner'){
@@ -840,6 +853,7 @@ function helper(h,dt){
     else if(go(h,COOKER.x-20,COOKER.y+46,sp,dt)&&S.cooked>0&&h.act<=0){h.act=.08;S.cooked--;h.bag.push('cooked');fly('cooked',COOKER,h)}
     return;
   }
+  if(h.k==='guard')return sentry(h,dt);
   const wood=h.k==='jack'||h.k==='miner', kind={jack:'wood',miner:'coal',fisher:'fish',hunter:'raw'}[h.k];
   if(h.bag.length>=c||h.out){ h.out=1;
     const there=wood?go(h,-62,-18,sp,dt):go(h,COOKER.x+45,COOKER.y+30,sp,dt);
@@ -1218,6 +1232,7 @@ function headgear(y,coat,h,job,b,o){ const hair=(c,a=12.6)=>ball(1,y,a,a*.95,c),
   else if(job==='miner'){ball(1,y,13.4,12.6,coat);ruff(2.6,y+.6,11.4,10.8);face(y+1,b,h);ball(1.5,y-11,13,8,'#e9a82a',.6);slab(-11.6,y-8.6,28,3.6,1.8,'#c5871a');ball(8,y-13,4,4,'#fff6c9',.95)}
   else if(job==='fisher'){ball(1,y,13.4,12.6,coat);ruff(2.6,y+.6,11.4,10.8);face(y+1,b,h);ball(-7,y-3,8,4,'#d9a92a');ball(1.5,y-9.6,12.4,7.8,'#f0c53c',.6);slab(-12.6,y-7.8,30,4,2,'#d9a92a')}
   else if(job==='jack'){ball(1,y,13.4,12.8,coat);ruff(2.6,y+.6,11.6,11);face(y+1,b,h);ball(1.5,y-10,13,8,'#c5472f');ball(-1,y-18,3.8,3.6,FUR,.7);slab(-11.8,y-8.4,26.6,4.8,2.4,FUR)}
+  else if(job==='guard'){ball(1,y,13.4,12.6,coat);ruff(2.6,y+.6,11.4,10.8);face(y+1,b,h);ball(1.5,y-10.5,13.4,8,'#8494a3',.7);slab(-12,y-8.8,27.4,4.2,2.1,'#5b6a78')}
   else hood() }
 function person(o,coat,opt={}){
   const t=S.t*13+(o.x+o.y)*.02, mv=o.mv, bob=mv?Math.abs(Math.sin(t))*-2.6:Math.sin(S.t*2.2+o.x)*.5, f=o.face||1, l=mv?Math.sin(t):0, h=opt.hero, job=opt.job, sc=opt.scarf||'#f0c04c', was=SOFT; SOFT=0;
@@ -1229,12 +1244,12 @@ function person(o,coat,opt={}){
   put(-11.5,-29,.28-l*.35,()=>sleeve(shade(coat,-.14)));
   ball(0,-13,15,8.4,coat);ball(0,-20.5,14.4,8.2,coat);ball(0,-27.5,12.6,7.4,coat);slab(-14,-11,28,5.6,2.8,FUR);
   if(h==='juno'){slab(-5,-28,16,19,5,'#fffaf0');slab(-1,-18,8,5,2,'#e4dccb')} else {slab(1.8,-31,2.2,20,1,shade(coat,-.35));for(const y of[-26,-19])ball(6.6,y,1.5,1.5,'#f1c453')}
-  if(h==='sten')put(-13,-17,0,ward);
+  if(h==='sten'||job==='guard')put(-13,-17,0,ward);
   if(h==='vera'){slab(-14,-16,28,4.4,2,'#5b3d24');slab(6,-17,6,7,1.6,'#7a5230');slab(-9,-17,5,7,1.6,'#7a5230')}
   if(h==='isak'){put(0,0,0,()=>curve('#8a4a2a',2.4,8,-31,0,-24,-9,-17));slab(-17,-20,13,11,3,'#b5602f');box(-11.6,-18,2.2,7,.5,'#fff');box(-14,-15.6,7,2.2,.5,'#fff')}
   headgear(-43,coat,h,job,((S.t+Math.abs(o.x)*.37)%4)<.12,o);
   slab(-9,-32.6,21,6,3,sc);put(-7,-30,.25+Math.sin(S.t*6+o.x)*.1,()=>slab(-3,0,6,12,3,shade(sc,-.1)));
-  const sw=o.swing>0?1.15-(.2-o.swing)*7:0; put(12,-28,sw+l*.25-.15,()=>{ if(opt.tool)put(0,15,.95,HOLD[{hunter:'spear',miner:'pick',fisher:'rod'}[job]||'axe']);sleeve(coat) });
+  const sw=o.swing>0?1.15-(.2-o.swing)*7:0; put(12,-28,sw+l*.25-.15,()=>{ if(opt.tool)put(0,15,.95,HOLD[{hunter:'spear',guard:'spear',miner:'pick',fisher:'rod'}[job]||'axe']);sleeve(coat) });
   g.restore();SOFT=was;
 }
 function burnt(t){
@@ -1593,8 +1608,10 @@ const ICON={
   bell(){box(-1.5,-14,3,5,1,'#5b3d24');g.fillStyle='#e0ab3c';g.beginPath();g.moveTo(-11,8);g.quadraticCurveTo(-8,5,-8,-2);g.quadraticCurveTo(-7,-11,0,-11);g.quadraticCurveTo(7,-11,8,-2);g.quadraticCurveTo(8,5,11,8);g.fill();ell(0,10,3,3,'#a87418');box(-11,6.5,22,2.6,1,'#b97c00')},
   bath(){box(-12,0,24,12,5,'#8a5a34');box(-12,3,24,2,0,'#5b3d24');ell(0,0,12,4,'#8fd0ee');for(const x of[-6,0,6]){g.strokeStyle='#fff';g.lineWidth=2;g.lineCap='round';g.beginPath();g.moveTo(x,-5);g.quadraticCurveTo(x+4,-9,x,-13);g.stroke()}},
   bakery(){g.fillStyle='#c98a45';g.beginPath();g.ellipse(0,2,13,8.5,0,0,7);g.fill();ell(0,0,11,6,'#e0a860');for(const x of[-6,0,6]){g.strokeStyle='#9a6226';g.lineWidth=2;g.beginPath();g.moveTo(x-2,-3);g.lineTo(x+2,3);g.stroke()}},
+  guard(){slab(6.5,-15,2.6,29,1.3,'#8a5a34');tri('#b4c3cf',3.6,-12,7.8,-18,12,-12);ball(-3,1,10,11.5,'#9a6a3e');ball(-3,1,7.4,8.6,'#c5472f');ball(-3,1,3,3.3,'#ffd35c',.7)},
   tower(){box(-9,-1,3.5,14,1,'#5b3d24');box(5.5,-1,3.5,14,1,'#5b3d24');box(-11,-4,22,5,1.5,'#8a5a34');flame(0,-4,.55)},
 };
+INFO.guard='One more guard at the walls, and all of them hit harder';SHORT.guard='Guard';for(const k of TW.slice(4))SHORT[k]='Gate tower';
 const icoCache={}; function icon(k){ if(!icoCache[k]){const c=document.createElement('canvas');c.width=c.height=144;const o=g;g=c.getContext('2d');g.scale(4,4);g.translate(18,19);ICON[k]();g=o;icoCache[k]=c.toDataURL()} return icoCache[k] }
 const signFor=k=>padOpen(k)&&!(UP[k].c[S.lv[k]]==null&&(AREA[k]||UP[k].b||UP[k].tower||k==='wall'));
 const signState=k=>{ const u=UP[k],c=u.c[S.lv[k]],pd=S.paid[k]||0; return {u,c,pd,left:c-pd,can:c!=null&&S.coins>=c-pd,near:Math.abs(S.p.x-u.x)<62&&Math.abs(S.p.y-u.y)<58} };
@@ -1688,12 +1705,12 @@ function draw(dt){
   for(const k in AREA)if(S.lv[k])L.push({y:AREA[k].y,f:()=>campfire(k)});
   for(const k in UP)if(signFor(k)&&vis(UP[k]))L.push({y:UP[k].y-10,f:()=>sign(k)});
   wallParts(L);for(const k in UP)if(UP[k].b&&S.lv[k])L.push({y:UP[k].y-82,f:()=>house(k)});
-  for(const k of TW)if(S.lv[k])L.push({y:towerAt(k).y+(S.tw[k]&&S.tw[k].down?46:12),f:()=>tower(k)});
+  for(const k of TW)if(S.lv[k]&&vis(towerAt(k)))L.push({y:towerAt(k).y+(S.tw[k]&&S.tw[k].down?46:12),f:()=>tower(k)});
   for(const f of S.foes)if((!f.under||f.k==='mole')&&(vis(f)||BOSS[f.k]))L.push({y:f.y,f:()=>foe(f)});
   S.queue.forEach(c=>L.push({y:c.y,f:()=>{person(c,`hsl(${c.hue} 38% 55%)`,{scarf:`hsl(${c.hue+150} 40% 62%)`});box(c.x+16,c.y-53,36,21,8,'#38220f33');box(c.x+16,c.y-55,36,21,8,'#fffaf0');item(chal().sell?'wood':'cooked',c.x+27,c.y-44);text(c.need,c.x+43,c.y-39,13,'#33210f',800);box(c.x+16,c.y-31,36,5,2.5,'#2a190b66');box(c.x+16,c.y-31,36*Math.max(0,c.pat),5,2.5,c.pat<.35?'#d9301f':'#4fae6c')}}));
   for(const c of S.leaving)L.push({y:c.y,f:()=>person(c,'#8fa3b5',{scarf:'#6d8093'})});
   for(const f of S.folk)L.push({y:f.y,f:()=>person(f,`hsl(${f.hue} 38% 55%)`,{scarf:`hsl(${f.hue+150} 40% 62%)`})});
-  for(const h of S.help)L.push({y:h.y,f:()=>person(h,{jack:'#3d7a5f',hunter:'#8a3f33',runner:'#e8e2d4',miner:'#55606c',fisher:'#3b7ea3'}[h.k],{tool:h.k!=='runner',job:h.k})});
+  for(const h of S.help)if(vis(h))L.push({y:h.y,f:()=>person(h,{guard:'#4f6f8f',jack:'#3d7a5f',hunter:'#8a3f33',runner:'#e8e2d4',miner:'#55606c',fisher:'#3b7ea3'}[h.k],{tool:h.k!=='runner',job:h.k})});
   for(const d of S.dogs)L.push({y:d.y,f:()=>dog(d)});
   for(const m of everyone())L.push({y:m.y,f:()=>{const c=COATS[m.col||0],H=HEROES[m.hero]||HEROES.rowan; if(m.dash>0){g.globalAlpha=.5;ell(m.x-m.face*14,m.y-3,18,6,'#fff');ell(m.x-m.face*26,m.y-4,10,4,'#fff');g.globalAlpha=1} person(m,H.c,{tool:1,hat:H.h,hero:m.hero||'rowan',scarf:S.mates.length?c[0]:'#f0c04c'}); if(m.web>0){g.strokeStyle='#efe9f4';g.lineWidth=1.8;for(let i=0;i<4;i++){g.beginPath();g.ellipse(m.x,m.y-6-i*7,14-i,5,.3*(i%2?1:-1),0,7);g.stroke()}} if(m.warm<99){box(m.x-19,m.y-74,38,6,3,'#1d2b3a66');box(m.x-18,m.y-73,36*m.warm/100,4,2,m.warm<30?'#ff6b57':'#5cc4f7')}}});
   L.sort((a,b)=>a.y-b.y).forEach(o=>o.f());
